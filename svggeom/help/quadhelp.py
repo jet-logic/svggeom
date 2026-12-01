@@ -11,7 +11,7 @@ Pt = Sequence[float]
 Box = Tuple[Pt, Pt]
 
 
-def quadratic_extrema(py0: float, py1: float, py2: float) -> Pt:
+def quadratic_extrema(py0: float, py1: float, py2: float):
     """Returns the extreme value, given a set of quadratic bezier coordinates."""
     cmin, cmax = min(py0, py2), max(py0, py2)
 
@@ -83,7 +83,7 @@ def quad_split_at(points: Sequence[Pt], t: float):
     ]
 
 
-def quad_point_at(points: Sequence[Pt], t: float) -> Pt:
+def quad_point_at(points: Sequence[Pt], t: float):
     x1, y1 = points[0]
     cx, cy = points[1]
     x2, y2 = points[2]
@@ -97,23 +97,23 @@ def quad_point_at(points: Sequence[Pt], t: float) -> Pt:
 # --- local tuple arithmetic (replaces Vector ops) --------------------------
 
 
-def _sub(a: Pt, b: Pt) -> Pt:
+def _sub(a: Pt, b: Pt):
     return (a[0] - b[0], a[1] - b[1])
 
 
-def _add(a: Pt, b: Pt) -> Pt:
+def _add(a: Pt, b: Pt):
     return (a[0] + b[0], a[1] + b[1])
 
 
-def _mul(a: Pt, s: float) -> Pt:
+def _mul(a: Pt, s: float):
     return (a[0] * s, a[1] * s)
 
 
-def _div(a: Pt, s: float) -> Pt:
+def _div(a: Pt, s: float):
     return (a[0] / s, a[1] / s)
 
 
-def quad_slope_at(points: Sequence[Pt], t: float) -> Pt:
+def quad_slope_at(points: Sequence[Pt], t: float):
     from_pt, c, to = points
 
     if c == from_pt or c == to:

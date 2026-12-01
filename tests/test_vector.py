@@ -222,9 +222,9 @@ class TestVectorReflectedOperators(unittest.TestCase):
 
     def test_non_sequences_are_not_supported(self):
         with self.assertRaises(TypeError):
-            5 + Vector(1, 2)
+            5 + Vector(1, 2)  # type: ignore
         with self.assertRaises(TypeError):
-            5 - Vector(1, 2)
+            5 - Vector(1, 2)  # type: ignore
 
 
 class TestVectorAxisHelpers(unittest.TestCase):
@@ -283,7 +283,9 @@ class TestVectorSphericalCoordinates(GeomTestCase):
 
     def test_general_angles(self):
         # radius 2, azimuth 90 degrees, polar angle 30 degrees from +z
-        self.assertVecAlmostEqual(Vector.from_spherical(2, pi / 2, pi / 6), (0, 1, 3**0.5))
+        self.assertVecAlmostEqual(
+            Vector.from_spherical(2, pi / 2, pi / 6), (0, 1, 3**0.5)
+        )
         self.assertVecAlmostEqual(Vector.from_spherical(2, 0, pi / 6), (1, 0, 3**0.5))
 
     def test_result_has_the_requested_radius(self):

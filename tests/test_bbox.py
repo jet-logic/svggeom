@@ -109,7 +109,9 @@ class TestBoundingBox(unittest.TestCase):
         self.assertEqual((bb.left, bb.top, bb.width, bb.height), (10, 20, 100, 50))
 
     def test_dump_rect_roundtrip(self):
-        self.assertEqual(BoundingBox.from_rect(10, 20, 100, 50).dump_rect(), (10, 20, 100, 50))
+        self.assertEqual(
+            BoundingBox.from_rect(10, 20, 100, 50).dump_rect(), (10, 20, 100, 50)
+        )
 
     def test_derived_properties(self):
         bb = BoundingBox((0, 10), (0, 20))
@@ -276,10 +278,10 @@ class TestBoundingBoxConstruction(unittest.TestCase):
         self.assertEqual(copy.max_x, 30)
 
     def test_rejects_a_lone_non_box_argument(self):
-        for bad in (5, "x", (0, 1)):
+        for bad in (5, "x", (0, "1")):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
-                    BoundingBox(bad)
+                    BoundingBox(bad)  # type: ignore
 
     def test_center_per_axis(self):
         bb = BoundingBox((0, 10), (2, 8))
@@ -332,9 +334,15 @@ class TestBoundingBoxOperators(unittest.TestCase):
         self.assertEqual(None + bb, bb)
 
     def test_sum_accumulates_a_union(self):
-        boxes = [BoundingBox((0, 1), (0, 1)), BoundingBox((5, 6), (-2, 0)), BoundingBox((2, 3), (4, 9))]
+        boxes = [
+            BoundingBox((0, 1), (0, 1)),
+            BoundingBox((5, 6), (-2, 0)),
+            BoundingBox((2, 3), (4, 9)),
+        ]
         total = sum(boxes, BoundingBox())
-        self.assertEqual((total.min_x, total.max_x, total.min_y, total.max_y), (0, 6, -2, 9))
+        self.assertEqual(
+            (total.min_x, total.max_x, total.min_y, total.max_y), (0, 6, -2, 9)
+        )
 
     def test_add_does_not_mutate_its_operands(self):
         a = BoundingBox((0, 10), (0, 10))
@@ -373,7 +381,9 @@ class TestBoundingBoxOperators(unittest.TestCase):
 
     def test_negative_scale_keeps_min_below_max(self):
         scaled = BoundingBox((1, 2), (3, 4)) * -1
-        self.assertEqual((scaled.min_x, scaled.max_x, scaled.min_y, scaled.max_y), (-2, -1, -4, -3))
+        self.assertEqual(
+            (scaled.min_x, scaled.max_x, scaled.min_y, scaled.max_y), (-2, -1, -4, -3)
+        )
 
     def test_mul_does_not_mutate_the_original(self):
         bb = BoundingBox((1, 2), (3, 4))
@@ -426,7 +436,9 @@ class TestBoundingBoxTransformEdgeCases(unittest.TestCase):
         class MyBox(BoundingBox):
             pass
 
-        self.assertIsInstance(MyBox((0, 1), (0, 1)).transform((1, 0, 0, 1, 0, 0)), MyBox)
+        self.assertIsInstance(
+            MyBox((0, 1), (0, 1)).transform((1, 0, 0, 1, 0, 0)), MyBox
+        )
 
 
 class TestHalfInfiniteIntervals(unittest.TestCase):

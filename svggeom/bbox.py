@@ -220,13 +220,20 @@ class BoundingBox:  # pylint: disable=too-few-public-methods
         # type: (IntervalArgs, IntervalArgs) -> None
         pass
 
+    @overload
+    def __init__(self, v):
+        # type: (tuple[tuple[float, float], tuple[float, float]]) -> None
+        pass
+
     def __init__(self, x=None, y=None):  # type: ignore
         if y is None:
             if x is None:
                 # identity for addition, zero for intersection
                 pass
-            elif isinstance(x, BoundingBox):
+            elif isinstance(x, (BoundingBox)):
                 x, y = x.x, x.y
+            elif isinstance(x, (tuple)):
+                x, y = x[0], x[1]
             else:
                 raise ValueError(
                     f"Not a number for scaling: {str(x)} ({type(x).__name__})"

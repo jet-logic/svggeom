@@ -10,7 +10,7 @@ Pt = Sequence[float]
 Box = Tuple[Pt, Pt]
 
 
-def cubic_extrema(py0: float, py1: float, py2: float, py3: float) -> Pt:
+def cubic_extrema(py0: float, py1: float, py2: float, py3: float):
     """Returns the extreme value, given a set of bezier coordinates."""
     cmin, cmax = min(py0, py3), max(py0, py3)
     pd1 = py1 - py0
@@ -86,7 +86,7 @@ def cubic_flatness(points: Sequence[Pt]) -> float:
     return ux + uy
 
 
-def cubic_point_at(points: Sequence[Pt], t: float) -> Pt:
+def cubic_point_at(points: Sequence[Pt], t: float):
     (sx, sy), (x1, y1), (x2, y2), (ex, ey) = points
     F = 1 - t
     x = F**3 * sx + 3 * F**2 * t * x1 + 3 * F * t**2 * x2 + t**3 * ex
@@ -106,15 +106,15 @@ def cubic_split_at(points: Sequence[Pt], z: float):
 # --- local tuple arithmetic (replaces Vector ops) --------------------------
 
 
-def _sub(a: Pt, b: Pt) -> Pt:
+def _sub(a: Pt, b: Pt):
     return (a[0] - b[0], a[1] - b[1])
 
 
-def _add(a: Pt, b: Pt) -> Pt:
+def _add(a: Pt, b: Pt):
     return (a[0] + b[0], a[1] + b[1])
 
 
-def _mul(a: Pt, s: float) -> Pt:
+def _mul(a: Pt, s: float):
     return (a[0] * s, a[1] * s)
 
 
@@ -123,7 +123,7 @@ def _close(a: Pt, b: Pt, eps: float = 1e-12) -> bool:
     return abs(a[0] - b[0]) < eps and abs(a[1] - b[1]) < eps
 
 
-def cubic_slope_at(points: Sequence[Pt], t: float) -> Pt:
+def cubic_slope_at(points: Sequence[Pt], t: float):
     from_pt, c1, c2, to = points
     if t <= 0:
         if _close(from_pt, c1):
