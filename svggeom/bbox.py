@@ -7,7 +7,12 @@ IntervalArgs = Union[
 
 
 class Interval(tuple[float, float]):
-    """A pair of numbers that represent the minimum and maximum values."""
+    """A pair of numbers that represent the minimum and maximum values.
+
+    The values are stored as given and are never reordered, so pass the minimum
+    first. ``Interval()`` is the empty interval ``(+inf, -inf)``; any interval
+    with ``minimum > maximum`` counts as empty and is falsy.
+    """
 
     # We use __new__ instead of __init__ because tuples are immutable
     # and must be initialized at creation time.
@@ -18,8 +23,7 @@ class Interval(tuple[float, float]):
     ) -> "Interval":
         if y is not None:
             if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-                # FIX: Apply min() and max() to ensure correct ordering
-                min_val, max_val = min(float(x), float(y)), max(float(x), float(y))
+                min_val, max_val = float(x), float(y)
             else:
                 raise ValueError(
                     f"Not a number for scaling: {str((x, y))} "
@@ -33,7 +37,7 @@ class Interval(tuple[float, float]):
             elif isinstance(value, Interval):
                 min_val, max_val = value.minimum, value.maximum
             elif isinstance(value, (tuple, list)) and len(value) == 2:
-                min_val, max_val = min(value), max(value)
+                min_val, max_val = value
             elif isinstance(value, (int, float)):
                 min_val = max_val = float(value)
             else:
@@ -54,7 +58,12 @@ class Interval(tuple[float, float]):
         return self[1]
 
     def __bool__(self):
-        return isfinite(self.minimum) and isfinite(self.maximum)
+        # ``<=`` is also False for NaN, so a NaN end is falsy in either position
+        return (
+            isfinite(self.minimum)
+            and isfinite(self.maximum)
+            and self.minimum <= self.maximum
+        )
 
     def __neg__(self):
         return Interval((-1 * self.maximum, -1 * self.minimum))
@@ -97,7 +106,10 @@ class Interval(tuple[float, float]):
     def __mul__(self, other) -> "Interval":
         if other is None:
             return Interval(self)
-        return Interval((self.minimum * other, self.maximum * other))
+        low, high = self.minimum * other, self.maximum * other
+        if other < 0:
+            low, high = high, low
+        return Interval((low, high))
 
     def __rmul__(self, other) -> "Interval":
         # Without this, ``2 * Interval(1, 2)`` silently falls back to tuple

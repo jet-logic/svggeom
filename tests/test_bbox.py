@@ -1,4 +1,6 @@
+import copy
 import math
+import pickle
 import unittest
 
 from svggeom.bbox import BoundingBox, Interval
@@ -17,9 +19,9 @@ class TestInterval(unittest.TestCase):
         bi = Interval(5.0)
         self.assertEqual((bi.minimum, bi.maximum), (5.0, 5.0))
 
-    def test_init_two_values_sorts_them(self):
+    def test_init_two_values_are_kept_as_given(self):
         self.assertEqual(Interval(2.0, 8.0), (2.0, 8.0))
-        self.assertEqual(Interval(10.0, 1.0), (1.0, 10.0))
+        self.assertEqual(Interval(10.0, 1.0), (10.0, 1.0))  # not reordered
 
     def test_init_tuple(self):
         bi = Interval((3.0, 7.0))
@@ -91,6 +93,115 @@ class TestInterval(unittest.TestCase):
         bi = Interval(1.0, 5.0)
         self.assertTrue(bi.equals(Interval(1.0 + 1e-13, 5.0 - 1e-13)))
         self.assertFalse(bi.equals(Interval(1.1, 5.0)))
+
+
+class TestIntervalOrdering(unittest.TestCase):
+
+    def test_an_inverted_interval_is_empty(self):
+        for name, bi in (
+            ("two args", Interval(10, 1)),
+            ("tuple", Interval((10, 1))),
+            ("list", Interval([10, 1])),
+        ):
+            with self.subTest(name):
+                self.assertFalse(bi)
+
+    def test_nan_is_falsy_in_either_position(self):
+        nan = float("nan")
+        self.assertFalse(Interval(nan, 10))
+        self.assertFalse(Interval(10, nan))
+        self.assertFalse(Interval((10, nan)))
+
+    def test_the_empty_interval_survives_its_own_constructor(self):
+        for args in ((), (None,), (tuple(Interval()),), (Interval(),)):
+            with self.subTest(args=args):
+                empty = Interval(*args)
+                self.assertEqual((empty.minimum, empty.maximum), (INF, -INF))
+
+    def test_scaling_the_empty_interval_keeps_it_the_union_identity(self):
+        for factor in (2, -2, 0.5):
+            with self.subTest(factor=factor):
+                scaled = Interval() * factor
+                self.assertEqual((scaled.minimum, scaled.maximum), (INF, -INF))
+                self.assertEqual(scaled + Interval(1, 2), (1, 2))
+
+    def test_negation_and_negative_scaling_stay_ordered(self):
+        self.assertEqual(-Interval(2, 5), (-5, -2))
+        self.assertEqual(Interval(2, 5) * -2, (-10, -4))
+        self.assertEqual(-3 * Interval(-1, 4), (-12, 3))
+        self.assertEqual(Interval(2, 5) * 0, (0, 0))
+
+    def test_operations_on_ordered_intervals_stay_ordered(self):
+        self.assertEqual(Interval(1, 5) + Interval(3, 8), (1, 8))
+        self.assertEqual(Interval(1, 5) & Interval(3, 8), (3, 5))
+        self.assertFalse(Interval(1, 2) & Interval(4, 5))
+
+
+class TestIntervalCopyAndPickle(unittest.TestCase):
+
+    def _clones(self, interval):
+        return (
+            copy.copy(interval),
+            copy.deepcopy(interval),
+            pickle.loads(pickle.dumps(interval)),
+        )
+
+    def test_empty_interval_survives_copy_deepcopy_and_pickle(self):
+        for clone in self._clones(Interval()):
+            with self.subTest(clone=clone):
+                self.assertEqual((clone.minimum, clone.maximum), (INF, -INF))
+                self.assertFalse(clone)
+
+    def test_every_pickle_protocol_preserves_the_empty_interval(self):
+        for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+            with self.subTest(protocol=proto):
+                clone = pickle.loads(pickle.dumps(Interval(), protocol=proto))
+                self.assertEqual((clone.minimum, clone.maximum), (INF, -INF))
+
+    def test_ordinary_intervals_survive_copy_deepcopy_and_pickle(self):
+        for original in (Interval(1, 5), Interval(5), Interval(-3.5, 2), Interval(1, INF)):
+            for clone in self._clones(original):
+                with self.subTest(original=original, clone=clone):
+                    self.assertEqual(clone, original)
+                    self.assertIs(type(clone), Interval)
+
+    def test_subclass_is_preserved(self):
+        class Span(Interval):
+            pass
+
+        for original in (Span(1, 5), Span()):
+            for clone in (copy.copy(original), copy.deepcopy(original)):
+                with self.subTest(original=original):
+                    self.assertIs(type(clone), Span)
+                    self.assertEqual(tuple(clone), tuple(original))
+
+    def test_bounding_box_with_an_empty_axis_survives_deepcopy(self):
+        box = BoundingBox((0, 10), Interval())
+        clone = copy.deepcopy(box)
+        self.assertEqual((clone.y.minimum, clone.y.maximum), (INF, -INF))
+        self.assertFalse(clone)
+
+
+class TestBoundingBoxOrdering(unittest.TestCase):
+
+    def test_an_inverted_axis_makes_the_box_empty(self):
+        self.assertFalse(BoundingBox((10, 0), (0, 10)))
+        self.assertFalse(BoundingBox((0, 10), (10, 0)))
+
+    def test_negative_size_rect_is_empty(self):
+        self.assertFalse(BoundingBox.from_rect(0, 0, -10, 5))
+        self.assertFalse(BoundingBox.from_rect(0, 0, 10, -5))
+
+    def test_shrinking_past_nothing_gives_an_empty_box(self):
+        box = BoundingBox((0, 10), (0, 10))
+        self.assertTrue(box.resize(-4))
+        self.assertTrue(box.resize(-5))  # collapses to a point, not empty
+        self.assertFalse(box.resize(-6))
+
+    def test_scaling_an_empty_box_keeps_it_the_union_identity(self):
+        scaled = BoundingBox() * 2
+        self.assertFalse(scaled)
+        self.assertEqual(scaled + BoundingBox((1, 2), (3, 4)), BoundingBox((1, 2), (3, 4)))
 
 
 class TestBoundingBox(unittest.TestCase):
@@ -179,8 +290,9 @@ class TestBoundingBox(unittest.TestCase):
 
 class TestIntervalConstruction(unittest.TestCase):
 
-    def test_list_is_accepted_and_sorted(self):
-        self.assertEqual(Interval([3, 1]), (1, 3))
+    def test_list_is_accepted_and_kept_as_given(self):
+        self.assertEqual(Interval([1, 3]), (1, 3))
+        self.assertEqual(Interval([3, 1]), (3, 1))  # not reordered
 
     def test_rejects_non_numeric_input(self):
         for args in (("a",), ("a", 1), ((1, 2), 3), ((1, 2, 3),)):
@@ -189,8 +301,8 @@ class TestIntervalConstruction(unittest.TestCase):
                     Interval(*args)
 
     def test_iterates_minimum_then_maximum(self):
-        self.assertEqual(list(Interval(8, 2)), [2, 8])
-        lo, hi = Interval(8, 2)
+        self.assertEqual(list(Interval(2, 8)), [2, 8])
+        lo, hi = Interval(2, 8)
         self.assertEqual((lo, hi), (2, 8))
 
     def test_repr_shows_both_ends(self):
