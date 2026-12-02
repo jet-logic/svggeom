@@ -1,4 +1,6 @@
+import copy
 import math
+import pickle
 import unittest
 
 from svggeom.matrix import Matrix
@@ -48,7 +50,11 @@ class TestMatrixConstruction(GeomTestCase):
         self.assertTrue(Matrix.hexad().is_identity())
 
     def test_is_identity_is_false_for_anything_else(self):
-        for m in (Matrix().add_translate(1, 0), Matrix().add_scale(2), Matrix().add_rotate(10)):
+        for m in (
+            Matrix().add_translate(1, 0),
+            Matrix().add_scale(2),
+            Matrix().add_rotate(10),
+        ):
             self.assertFalse(m.is_identity())
 
     def test_capply_to_point_takes_and_returns_complex(self):
@@ -66,7 +72,7 @@ class TestMatrixConstruction(GeomTestCase):
 
 class TestMatrixBuilders(GeomTestCase):
 
-    def test_builders_mutate_and_return_the_same_matrix(self):
+    def test_builders_return_a_new_matrix_and_leave_the_original_alone(self):
         m = Matrix()
         for result in (
             m.add_translate(1, 1),
@@ -77,12 +83,22 @@ class TestMatrixBuilders(GeomTestCase):
             m.add_matrix(1, 0, 0, 1, 1, 1),
             m.add_skew_from_axis(0.1, 10),
         ):
-            self.assertIs(result, m)
+            self.assertIsInstance(result, Matrix)
+            self.assertIsNot(result, m)
+        self.assertTrue(m.is_identity())
+
+    def test_builders_chain_on_the_returned_matrix(self):
+        base = Matrix().add_translate(1, 0)
+        scaled = base.add_scale(2)
+        self.assertEqual(base.to_hexad(), (1, 0, 0, 1, 1, 0))
+        self.assertEqual(scaled.to_hexad(), (2, 0, 0, 2, 1, 0))
 
     def test_translate_accepts_a_pair(self):
         for pair in ((5, 7), [5, 7]):
             with self.subTest(pair=pair):
-                self.assertEqual(Matrix().add_translate(pair).to_hexad(), (1, 0, 0, 1, 5, 7))
+                self.assertEqual(
+                    Matrix().add_translate(pair).to_hexad(), (1, 0, 0, 1, 5, 7)
+                )
 
     def test_translate_y_defaults_to_zero(self):
         self.assertEqual(Matrix().add_translate(5).to_hexad(), (1, 0, 0, 1, 5, 0))
@@ -99,8 +115,12 @@ class TestMatrixBuilders(GeomTestCase):
                 self.assertVecAlmostEqual(m.apply_to_point((20, 10)), (10, 20))
 
     def test_rotation_is_counter_clockwise_in_degrees(self):
-        self.assertVecAlmostEqual(Matrix().add_rotate(90).apply_to_point((1, 0)), (0, 1))
-        self.assertVecAlmostEqual(Matrix().add_rotate(180).apply_to_point((1, 2)), (-1, -2))
+        self.assertVecAlmostEqual(
+            Matrix().add_rotate(90).apply_to_point((1, 0)), (0, 1)
+        )
+        self.assertVecAlmostEqual(
+            Matrix().add_rotate(180).apply_to_point((1, 2)), (-1, -2)
+        )
 
     def test_skewx_and_skewy(self):
         skew_x = Matrix().add_skewx(45)
@@ -111,7 +131,9 @@ class TestMatrixBuilders(GeomTestCase):
         self.assertVecAlmostEqual(skew_y.apply_to_point((1, 0)), (1, 1))
 
     def test_add_matrix(self):
-        self.assertEqual(Matrix().add_matrix(2, 0, 0, 3, 4, 5).to_hexad(), (2, 0, 0, 3, 4, 5))
+        self.assertEqual(
+            Matrix().add_matrix(2, 0, 0, 3, 4, 5).to_hexad(), (2, 0, 0, 3, 4, 5)
+        )
         self.assertTrue(Matrix().add_matrix().is_identity())
 
     def test_later_operations_are_applied_first(self):
@@ -120,14 +142,17 @@ class TestMatrixBuilders(GeomTestCase):
             Matrix().add_translate(1, 0).add_scale(2).apply_to_point((1, 0)), (3, 0)
         )
         self.assertVecAlmostEqual(
-            Matrix().add_translate(1, 0).add_matrix(2, 0, 0, 2).apply_to_point((1, 0)), (3, 0)
+            Matrix().add_translate(1, 0).add_matrix(2, 0, 0, 2).apply_to_point((1, 0)),
+            (3, 0),
         )
         self.assertVecAlmostEqual(
             Matrix().add_translate(10, 0).add_rotate(90).apply_to_point((1, 0)), (10, 1)
         )
 
     def test_skew_from_axis_with_no_skew_is_the_identity(self):
-        self.assertVecAlmostEqual(Matrix().add_skew_from_axis(0, 30).to_hexad(), IDENTITY)
+        self.assertVecAlmostEqual(
+            Matrix().add_skew_from_axis(0, 30).to_hexad(), IDENTITY
+        )
 
     def test_skew_from_axis_along_x_is_skewx(self):
         # The skew angle is in degrees, like add_skewx / add_rotate.
@@ -169,14 +194,19 @@ class TestMatrixComposition(GeomTestCase):
         self.assertEqual(a.to_hexad(), A)
         self.assertEqual(b.to_hexad(), B)
 
-    def test_imatmul_updates_in_place(self):
+    def test_imatmul_rebinds_and_does_not_mutate(self):
         m = Matrix().add_translate(10, 0)
-        alias = m
+        original = m
         scale = Matrix().add_scale(2)
         m @= scale
-        self.assertIs(m, alias)
+        self.assertIsNot(m, original)
+        self.assertEqual(original.to_hexad(), (1, 0, 0, 1, 10, 0))
         self.assertVecAlmostEqual(m.apply_to_point((1, 0)), (12, 0))
         self.assertEqual(scale.to_hexad(), (2, 0, 0, 2, 0, 0))
+
+    def test_matmul_with_a_non_matrix_is_a_type_error(self):
+        with self.assertRaises(TypeError):
+            Matrix() @ (1, 0, 0, 1, 0, 0)  # type: ignore[operator]
 
     def test_identity_is_neutral(self):
         m = Matrix.hexad(*A)
@@ -187,7 +217,9 @@ class TestMatrixComposition(GeomTestCase):
         m = Matrix.hexad(*A)
         self.assertVecAlmostEqual((-m @ m).to_hexad(), IDENTITY)
         self.assertVecAlmostEqual((m @ -m).to_hexad(), IDENTITY)
-        self.assertVecAlmostEqual((-m).apply_to_point(m.apply_to_point((7, -2))), (7, -2))
+        self.assertVecAlmostEqual(
+            (-m).apply_to_point(m.apply_to_point((7, -2))), (7, -2)
+        )
 
 
 class TestMatrixInversion(unittest.TestCase):
@@ -241,7 +273,9 @@ class TestMatrixClassification(unittest.TestCase):
                 self.assertAlmostEqual(Matrix().add_rotate(deg).rotation_degrees(), deg)
 
     def test_rotation_degrees_ignores_uniform_scale(self):
-        self.assertAlmostEqual(Matrix().add_rotate(90).add_scale(2).rotation_degrees(), 90)
+        self.assertAlmostEqual(
+            Matrix().add_rotate(90).add_scale(2).rotation_degrees(), 90
+        )
 
     def test_rotation_degrees_is_undefined_for_non_uniform_or_skewed_matrices(self):
         for name, m in (
@@ -276,7 +310,9 @@ class TestMatrixStr(unittest.TestCase):
         self.assertTrue(str(Matrix().add_rotate(90, 10, 10)).startswith("matrix("))
 
     def test_numbers_use_six_significant_digits(self):
-        self.assertEqual(str(Matrix().add_translate(1 / 3, 2 / 3)), "translate(0.333333, 0.666667)")
+        self.assertEqual(
+            str(Matrix().add_translate(1 / 3, 2 / 3)), "translate(0.333333, 0.666667)"
+        )
 
 
 class TestMatrixToleranceBoundary(unittest.TestCase):
@@ -287,3 +323,63 @@ class TestMatrixToleranceBoundary(unittest.TestCase):
         self.assertTrue(Matrix.hexad(1, 0, tol, 1).is_translate())
         self.assertFalse(Matrix.hexad(1, 2 * tol, 0, 1).is_translate())
         self.assertFalse(Matrix.hexad(1, 0, 2 * tol, 1).is_translate())
+
+
+class TestMatrixImmutability(unittest.TestCase):
+
+    def test_attributes_cannot_be_assigned(self):
+        m = Matrix()
+        for name in ("arg1", "arg2", "arg3", "absolute_tolerance", "anything_else"):
+            with self.subTest(name=name):
+                with self.assertRaises(AttributeError):
+                    setattr(m, name, 5)
+
+    def test_attributes_cannot_be_deleted(self):
+        with self.assertRaises(AttributeError):
+            del Matrix().arg1
+
+    def test_computed_components_are_read_only(self):
+        with self.assertRaises(AttributeError):
+            Matrix().a = 3  # type: ignore[misc]
+
+    def test_no_instance_dict_to_smuggle_state_into(self):
+        self.assertFalse(hasattr(Matrix(), "__dict__"))
+
+    def test_equal_matrices_are_equal_and_hash_alike(self):
+        a = Matrix().add_translate(1, 2).add_scale(3)
+        b = Matrix().add_translate(1, 2).add_scale(3)
+        self.assertIsNot(a, b)
+        self.assertEqual(a, b)
+        self.assertEqual(hash(a), hash(b))
+        self.assertEqual(len({a, b}), 1)
+
+    def test_different_matrices_are_unequal(self):
+        self.assertNotEqual(Matrix(), Matrix().add_translate(1, 0))
+        self.assertNotEqual(Matrix(), "not a matrix")
+
+    def test_usable_as_a_dict_key(self):
+        cache = {Matrix().add_rotate(90): "quarter turn"}
+        self.assertEqual(cache[Matrix().add_rotate(90)], "quarter turn")
+
+    def test_copy_deepcopy_and_pickle_round_trip(self):
+        m = Matrix.hexad(*A)
+        for clone in (copy.copy(m), copy.deepcopy(m), pickle.loads(pickle.dumps(m))):
+            with self.subTest(clone=clone):
+                self.assertEqual(clone, m)
+                self.assertIsInstance(clone, Matrix)
+
+    def test_repr_round_trips_exactly(self):
+        for m in (Matrix(), Matrix.hexad(*A), Matrix().add_rotate(33, 5, 7)):
+            with self.subTest(m=m):
+                self.assertEqual(eval(repr(m)), m)
+
+    def test_inverse_returns_a_new_matrix_and_leaves_the_original_alone(self):
+        m = Matrix.hexad(*A)
+        inv = -m
+        self.assertIsNot(inv, m)
+        self.assertEqual(m.to_hexad(), A)
+
+    def test_components_are_stored_as_complex(self):
+        m = Matrix(1, 0, 5)
+        self.assertEqual((m.arg1, m.arg2, m.arg3), (1 + 0j, 0j, 5 + 0j))
+        self.assertTrue(all(isinstance(x, complex) for x in (m.arg1, m.arg2, m.arg3)))

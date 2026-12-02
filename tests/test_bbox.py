@@ -5,6 +5,8 @@ import unittest
 
 from svggeom.bbox import BoundingBox, Interval
 
+from .helpers import GeomTestCase
+
 INF = float("inf")
 
 
@@ -182,6 +184,107 @@ class TestIntervalCopyAndPickle(unittest.TestCase):
         self.assertFalse(clone)
 
 
+class TestIntervalConstruction(unittest.TestCase):
+
+    def test_list_is_accepted_and_kept_as_given(self):
+        self.assertEqual(Interval([1, 3]), (1, 3))
+        self.assertEqual(Interval([3, 1]), (3, 1))  # not reordered
+
+    def test_rejects_non_numeric_input(self):
+        for args in (("a",), ("a", 1), ((1, 2), 3), ((1, 2, 3),)):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    Interval(*args)
+
+    def test_iterates_minimum_then_maximum(self):
+        self.assertEqual(list(Interval(2, 8)), [2, 8])
+        lo, hi = Interval(2, 8)
+        self.assertEqual((lo, hi), (2, 8))
+
+    def test_repr_shows_both_ends(self):
+        self.assertEqual(repr(Interval(1.5, 2.5)), "Interval(1.5, 2.5)")
+
+
+class TestIntervalOperatorEdgeCases(unittest.TestCase):
+
+    def test_equality_with_plain_values(self):
+        self.assertEqual(Interval(1, 2), (1, 2))
+        self.assertNotEqual(Interval(1, 2), (1, 3))
+        # ``==`` (not ``!=``) is what routes through Interval.__eq__.
+        self.assertFalse(Interval(1, 2) == "abc")  # not convertible -> unequal
+        self.assertFalse(Interval(1, 2) == 5)
+        self.assertTrue(Interval(5) == 5)
+
+    def test_reflected_union_and_intersection_with_plain_values(self):
+        self.assertEqual((0, 3) + Interval(1, 5), (0, 5))
+        self.assertEqual((3, 8) & Interval(1, 5), (3, 5))
+
+    def test_none_is_the_identity_for_union_and_scaling(self):
+        bi = Interval(1, 2)
+        self.assertEqual(bi + None, bi)
+        self.assertEqual(None + bi, bi)
+        self.assertEqual(bi * None, bi)
+
+    def test_none_is_the_zero_for_intersection(self):
+        # Same as BoundingBox: ``None`` counts as the empty interval.
+        bi = Interval(1, 2)
+        for name, result in (("right", bi & None), ("left", None & bi)):
+            with self.subTest(name):
+                self.assertFalse(result)
+                self.assertEqual(result, Interval())
+
+    def test_scalar_multiplication_works_on_both_sides(self):
+        for result in (Interval(1, 2) * 2, 2 * Interval(1, 2)):
+            self.assertIsInstance(result, Interval)
+            self.assertEqual(result, (2, 4))
+        # A negative factor flips minimum and maximum, on either side.
+        self.assertEqual(-1 * Interval(1, 2), (-2, -1))
+
+    def test_inequality_is_consistent_with_equality(self):
+        cases = [
+            (Interval(5), 5),
+            (Interval(1, 2), (1, 2)),
+            (Interval(1, 2), (1, 3)),
+            (Interval(1, 2), "abc"),
+            (Interval(1, 2), Interval(1, 2)),
+            (Interval(1, 2), None),
+        ]
+        for interval, other in cases:
+            with self.subTest(interval=interval, other=other):
+                self.assertNotEqual(interval == other, interval != other)
+
+    def test_union_with_an_empty_interval_is_the_interval(self):
+        self.assertEqual(Interval() + Interval(1, 2), (1, 2))
+
+    def test_intervals_touching_at_a_point_intersect_in_that_point(self):
+        self.assertEqual(Interval(1, 2) & Interval(2, 3), (2, 2))
+
+    def test_intervals_are_immutable(self):
+        # ``+=`` rebinds the name; other references keep the old value.
+        a = Interval(1, 5)
+        b = a
+        b += Interval(0, 1)
+        self.assertEqual(a, (1, 5))
+        self.assertEqual(b, (0, 5))
+        self.assertIsNot(a & Interval(0, 9), a)
+
+    def test_equals_special_cases(self):
+        bi = Interval(1, 5)
+        self.assertFalse(bi.equals(Interval()))  # empty never equals
+        self.assertTrue(bi.equals(bi))
+        self.assertTrue(bi.equals(Interval(1.001, 5), epsilon=0.01))
+        self.assertFalse(bi.equals(Interval(1.001, 5), epsilon=1e-6))
+
+
+class TestHalfInfiniteIntervals(unittest.TestCase):
+
+    def test_an_interval_with_an_infinite_end_is_falsy(self):
+        self.assertFalse(Interval(1, INF))
+        self.assertFalse(Interval(-INF, 1))
+        self.assertFalse(BoundingBox((0, INF), (0, 1)))
+        self.assertFalse(BoundingBox((0, 1), (-INF, 1)))
+
+
 class TestBoundingBoxOrdering(unittest.TestCase):
 
     def test_an_inverted_axis_makes_the_box_empty(self):
@@ -288,98 +391,6 @@ class TestBoundingBox(unittest.TestCase):
         self.assertAlmostEqual(t.max_y, 10)
 
 
-class TestIntervalConstruction(unittest.TestCase):
-
-    def test_list_is_accepted_and_kept_as_given(self):
-        self.assertEqual(Interval([1, 3]), (1, 3))
-        self.assertEqual(Interval([3, 1]), (3, 1))  # not reordered
-
-    def test_rejects_non_numeric_input(self):
-        for args in (("a",), ("a", 1), ((1, 2), 3), ((1, 2, 3),)):
-            with self.subTest(args=args):
-                with self.assertRaises(ValueError):
-                    Interval(*args)
-
-    def test_iterates_minimum_then_maximum(self):
-        self.assertEqual(list(Interval(2, 8)), [2, 8])
-        lo, hi = Interval(2, 8)
-        self.assertEqual((lo, hi), (2, 8))
-
-    def test_repr_shows_both_ends(self):
-        self.assertEqual(repr(Interval(1.5, 2.5)), "Interval(1.5, 2.5)")
-
-
-class TestIntervalOperatorEdgeCases(unittest.TestCase):
-
-    def test_equality_with_plain_values(self):
-        self.assertEqual(Interval(1, 2), (1, 2))
-        self.assertNotEqual(Interval(1, 2), (1, 3))
-        # ``==`` (not ``!=``) is what routes through Interval.__eq__.
-        self.assertFalse(Interval(1, 2) == "abc")  # not convertible -> unequal
-        self.assertFalse(Interval(1, 2) == 5)
-        self.assertTrue(Interval(5) == 5)
-
-    def test_reflected_union_and_intersection_with_plain_values(self):
-        self.assertEqual((0, 3) + Interval(1, 5), (0, 5))
-        self.assertEqual((3, 8) & Interval(1, 5), (3, 5))
-
-    def test_none_is_the_identity_for_union_and_scaling(self):
-        bi = Interval(1, 2)
-        self.assertEqual(bi + None, bi)
-        self.assertEqual(None + bi, bi)
-        self.assertEqual(bi * None, bi)
-
-    def test_none_is_the_zero_for_intersection(self):
-        # Same as BoundingBox: ``None`` counts as the empty interval.
-        bi = Interval(1, 2)
-        for name, result in (("right", bi & None), ("left", None & bi)):
-            with self.subTest(name):
-                self.assertFalse(result)
-                self.assertEqual(result, Interval())
-
-    def test_scalar_multiplication_works_on_both_sides(self):
-        for result in (Interval(1, 2) * 2, 2 * Interval(1, 2)):
-            self.assertIsInstance(result, Interval)
-            self.assertEqual(result, (2, 4))
-        # A negative factor flips minimum and maximum, on either side.
-        self.assertEqual(-1 * Interval(1, 2), (-2, -1))
-
-    def test_inequality_is_consistent_with_equality(self):
-        cases = [
-            (Interval(5), 5),
-            (Interval(1, 2), (1, 2)),
-            (Interval(1, 2), (1, 3)),
-            (Interval(1, 2), "abc"),
-            (Interval(1, 2), Interval(1, 2)),
-            (Interval(1, 2), None),
-        ]
-        for interval, other in cases:
-            with self.subTest(interval=interval, other=other):
-                self.assertNotEqual(interval == other, interval != other)
-
-    def test_union_with_an_empty_interval_is_the_interval(self):
-        self.assertEqual(Interval() + Interval(1, 2), (1, 2))
-
-    def test_intervals_touching_at_a_point_intersect_in_that_point(self):
-        self.assertEqual(Interval(1, 2) & Interval(2, 3), (2, 2))
-
-    def test_intervals_are_immutable(self):
-        # ``+=`` rebinds the name; other references keep the old value.
-        a = Interval(1, 5)
-        b = a
-        b += Interval(0, 1)
-        self.assertEqual(a, (1, 5))
-        self.assertEqual(b, (0, 5))
-        self.assertIsNot(a & Interval(0, 9), a)
-
-    def test_equals_special_cases(self):
-        bi = Interval(1, 5)
-        self.assertFalse(bi.equals(Interval()))  # empty never equals
-        self.assertTrue(bi.equals(bi))
-        self.assertTrue(bi.equals(Interval(1.001, 5), epsilon=0.01))
-        self.assertFalse(bi.equals(Interval(1.001, 5), epsilon=1e-6))
-
-
 class TestBoundingBoxConstruction(unittest.TestCase):
 
     def test_copy_constructor_is_independent(self):
@@ -462,12 +473,13 @@ class TestBoundingBoxOperators(unittest.TestCase):
         a + b
         self.assertEqual((a.max_x, b.min_x), (10, 5))
 
-    def test_iadd_mutates_in_place_and_returns_self(self):
+    def test_iadd_rebinds_and_does_not_mutate(self):
         a = BoundingBox((0, 10), (0, 10))
-        alias = a
+        original = a
         a += BoundingBox((5, 15), (5, 15))
-        self.assertIs(a, alias)
-        self.assertEqual(alias.max_x, 15)
+        self.assertIsNot(a, original)
+        self.assertEqual(a.max_x, 15)
+        self.assertEqual(original.max_x, 10)
 
     def test_and_does_not_mutate_its_operands(self):
         a = BoundingBox((0, 10), (0, 10))
@@ -486,10 +498,12 @@ class TestBoundingBoxOperators(unittest.TestCase):
         self.assertFalse(bb & None)
         self.assertFalse(None & bb)
 
-    def test_imul_scales_in_place(self):
-        bb = BoundingBox((1, 2), (3, 4))
+    def test_imul_rebinds_and_does_not_mutate(self):
+        bb = original = BoundingBox((1, 2), (3, 4))
         bb *= 2
         self.assertEqual((bb.min_x, bb.max_x, bb.min_y, bb.max_y), (2, 4, 6, 8))
+        self.assertIsNot(bb, original)
+        self.assertEqual(original.dump_rect(), (1, 3, 1, 1))
 
     def test_negative_scale_keeps_min_below_max(self):
         scaled = BoundingBox((1, 2), (3, 4)) * -1
@@ -553,10 +567,103 @@ class TestBoundingBoxTransformEdgeCases(unittest.TestCase):
         )
 
 
-class TestHalfInfiniteIntervals(unittest.TestCase):
+class TestBoundingBoxImmutability(unittest.TestCase):
 
-    def test_an_interval_with_an_infinite_end_is_falsy(self):
-        self.assertFalse(Interval(1, INF))
-        self.assertFalse(Interval(-INF, 1))
-        self.assertFalse(BoundingBox((0, INF), (0, 1)))
-        self.assertFalse(BoundingBox((0, 1), (-INF, 1)))
+    def test_attributes_cannot_be_assigned(self):
+        bb = BoundingBox((0, 10), (0, 10))
+        for name in ("x", "y", "width", "anything_else"):
+            with self.subTest(name=name):
+                with self.assertRaises(AttributeError):
+                    setattr(bb, name, Interval(1, 2))
+
+    def test_attributes_cannot_be_deleted(self):
+        with self.assertRaises(AttributeError):
+            del BoundingBox((0, 1), (0, 1)).x
+
+    def test_items_cannot_be_assigned(self):
+        with self.assertRaises(TypeError):
+            BoundingBox((0, 1), (0, 1))[0] = Interval(5)  # type: ignore[index]
+
+    def test_no_instance_dict_to_smuggle_state_into(self):
+        self.assertFalse(hasattr(BoundingBox(), "__dict__"))
+
+    def test_is_a_pair_of_intervals(self):
+        bb = BoundingBox((0, 10), (5, 15))
+        self.assertEqual(len(bb), 2)
+        self.assertIsInstance(bb.x, Interval)
+        self.assertIsInstance(bb.y, Interval)
+        self.assertIs(bb.x, bb[0])
+        self.assertIs(bb.y, bb[1])
+
+    def test_equal_boxes_hash_alike(self):
+        a = BoundingBox((0, 10), (5, 15))
+        b = BoundingBox.from_rect(0, 5, 10, 10)
+        self.assertIsNot(a, b)
+        self.assertEqual(a, b)
+        self.assertEqual(hash(a), hash(b))
+        self.assertEqual(len({a, b}), 1)
+
+    def test_empty_boxes_are_hashable_and_equal(self):
+        self.assertEqual(BoundingBox(), BoundingBox())
+        self.assertEqual(hash(BoundingBox()), hash(BoundingBox()))
+
+    def test_usable_as_a_dict_key(self):
+        cache = {BoundingBox((0, 1), (0, 1)): "unit"}
+        self.assertEqual(cache[BoundingBox((0, 1), (0, 1))], "unit")
+
+    def test_never_equals_a_plain_tuple(self):
+        plain = ((0, 10), (0, 10))
+        bb = BoundingBox(*plain)
+        for left, right in ((bb, plain), (plain, bb)):
+            self.assertFalse(left == right)
+            self.assertTrue(left != right)
+
+    def test_tuple_operators_keep_their_box_meaning(self):
+        bb = BoundingBox((1, 2), (3, 4))
+        self.assertIsInstance(bb + bb, BoundingBox)  # not tuple concatenation
+        self.assertIsInstance(bb * 2, BoundingBox)  # not tuple repetition
+        self.assertIsInstance(2 * bb, BoundingBox)
+
+    def test_boxes_are_not_ordered(self):
+        a, b = BoundingBox((0, 1), (0, 1)), BoundingBox((2, 3), (2, 3))
+        with self.assertRaises(TypeError):
+            a < b  # type: ignore[operator]
+        with self.assertRaises(TypeError):
+            sorted([b, a])
+
+    def test_copy_deepcopy_and_pickle_round_trip(self):
+        half_empty = BoundingBox((0, 10), Interval())
+        for bb in (BoundingBox((0, 10), (5, 15)), BoundingBox(), half_empty):
+            for clone in (copy.copy(bb), copy.deepcopy(bb), pickle.loads(pickle.dumps(bb))):
+                with self.subTest(bb=bb, clone=clone):
+                    self.assertEqual(clone, bb)
+                    self.assertIs(type(clone), BoundingBox)
+                    self.assertEqual(bool(clone), bool(bb))
+
+    def test_repr_round_trips(self):
+        # (An empty box can't: its repr holds ``inf``, which eval can't read.)
+        for bb in (BoundingBox((0, 10), (5, 15)), BoundingBox.from_rect(1.5, 2, 3, 4)):
+            with self.subTest(bb=bb):
+                self.assertEqual(eval(repr(bb)), bb)
+
+    def test_every_operation_returns_a_new_box_and_leaves_the_original_alone(self):
+        bb = BoundingBox((0, 10), (0, 10))
+        before = bb.dump_rect()
+        other = BoundingBox((5, 15), (5, 15))
+        for result in (
+            bb + other, bb & other, bb * 2, -bb, bb.resize(1), bb.transform((2, 0, 0, 2, 1, 1)),
+        ):
+            self.assertIsNot(result, bb)
+        self.assertEqual(bb.dump_rect(), before)
+
+    def test_operations_preserve_the_subclass(self):
+        class MyBox(BoundingBox):
+            pass
+
+        box = MyBox((0, 10), (0, 10))
+        for result in (
+            box + box, box & box, box * 2, -box, box.resize(1), MyBox.from_rect(0, 0, 1, 1),
+            MyBox().transform((1, 0, 0, 1, 0, 0)), copy.copy(box),
+        ):
+            with self.subTest(result=result):
+                self.assertIsInstance(result, MyBox)
