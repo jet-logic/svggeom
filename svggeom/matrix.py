@@ -1,7 +1,7 @@
 """Immutable 2D affine transformation matrices."""
 
 from math import atan2, cos, fabs, pi, radians, sin, tan
-from typing import NoReturn, Optional, Sequence
+from typing import Iterator, NoReturn, Optional, Sequence
 
 
 class Matrix:
@@ -96,6 +96,12 @@ class Matrix:
     def to_hexad(self):
         """Returns the transform as a hexad matrix (used in svg)"""
         return (self.a, self.b, self.c, self.d, self.e, self.f)
+
+    def __iter__(self) -> Iterator[float]:
+        """Iterate the hexad floats ``a, b, c, d, e, f``, so ``tuple(m)`` equals
+        ``m.to_hexad()`` and a matrix can be unpacked or passed wherever an SVG
+        hexad is expected."""
+        return iter(self.to_hexad())
 
     @classmethod
     def hexad(

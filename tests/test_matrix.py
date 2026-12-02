@@ -383,3 +383,45 @@ class TestMatrixImmutability(unittest.TestCase):
         m = Matrix(1, 0, 5)
         self.assertEqual((m.arg1, m.arg2, m.arg3), (1 + 0j, 0j, 5 + 0j))
         self.assertTrue(all(isinstance(x, complex) for x in (m.arg1, m.arg2, m.arg3)))
+
+
+class TestMatrixIteration(unittest.TestCase):
+
+    def test_iterates_the_hexad_floats(self):
+        m = Matrix().add_translate(5, 3).add_rotate(30).add_scale(2, 3)
+        self.assertEqual(tuple(m), m.to_hexad())
+        self.assertEqual(list(m), list(m.to_hexad()))
+        self.assertTrue(all(isinstance(x, float) for x in m))
+
+    def test_identity_iterates_as_the_identity_hexad(self):
+        self.assertEqual(tuple(Matrix()), (1, 0, 0, 1, 0, 0))
+
+    def test_can_be_unpacked_into_a_through_f(self):
+        a, b, c, d, e, f = Matrix.hexad(1, 2, 3, 4, 5, 6)
+        self.assertEqual((a, b, c, d, e, f), (1, 2, 3, 4, 5, 6))
+
+    def test_hexad_round_trips_through_iteration(self):
+        m = Matrix().add_translate(1, 2).add_skewx(20).add_scale(2)
+        self.assertEqual(Matrix.hexad(*m), m)
+
+    def test_can_be_iterated_more_than_once(self):
+        m = Matrix().add_translate(1, 2)
+        self.assertEqual(list(m), list(m))
+
+    def test_can_be_passed_where_a_hexad_is_expected(self):
+        from svggeom.bbox import BoundingBox
+        from svggeom.vector import Vector
+
+        m = Matrix().add_translate(5, 3).add_scale(2)
+        self.assertEqual(
+            BoundingBox((0, 1), (0, 1)).transform(m),
+            BoundingBox((0, 1), (0, 1)).transform(m.to_hexad()),
+        )
+        self.assertEqual(
+            Vector(1, 2).apply_svg_matrix(m), Vector(1, 2).apply_svg_matrix(m.to_hexad())
+        )
+
+    def test_equality_and_hash_still_compare_matrices_not_hexads(self):
+        m = Matrix().add_translate(1, 2)
+        self.assertNotEqual(m, m.to_hexad())
+        self.assertEqual(hash(m), hash(Matrix().add_translate(1, 2)))
